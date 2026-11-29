@@ -116,6 +116,40 @@ class CvEventHttpTest {
         assertThat(summary.path("alerts").get(0).path("event_id").asText()).isEqualTo("latest-alert");
     }
 
+    @Test
+    void operationalStageCoversSuccessWrongCountAndOppositeFlow() throws Exception {
+        jdbc.update("INSERT INTO fazenda (id,nome) VALUES (?,?)", UUID.fromString(FARM_A), "A");
+        jdbc.update("INSERT INTO cv_camera (source_id,fazenda_id) VALUES (?,?)", "cam-a", UUID.fromString(FARM_A));
+        jdbc.update("INSERT INTO animal (id,fazenda_id,brinco,nome,raca,status) VALUES (?,?,?,?,?,?)", UUID.randomUUID(), UUID.fromString(FARM_A), "001", "Vaca 1", "Holandesa", "em_lactacao");
+        for (String session : new String[]{"success", "wrong-count", "wrong-flow"}) {
+            assertThat(stage(session, "start-entry").statusCode()).isEqualTo(201);
+        }
+        var entryStage=json.readTree(stage("switch-direction", "start-entry").body());
+        var exitStage=json.readTree(stage("switch-direction", "start-exit").body());
+        assertThat(exitStage.path("stageId").asText()).isEqualTo(entryStage.path("stageId").asText());
+        assertThat(exitStage.path("expectedDirection").asText()).isEqualTo("out");
+        ingest("switch-exit", "cam-a", "switch-direction", "passage", 100, "\"access_id\":\"curral\"", "{\"direction\":\"out\",\"confidence\":0.9,\"detector_version\":\"mock\",\"track_id\":4}");
+        ingest("ok-entry", "cam-a", "success", "passage", 100, "\"access_id\":\"curral\"", "{\"direction\":\"in\",\"confidence\":0.9,\"detector_version\":\"mock\",\"track_id\":1}");
+        ingest("opposite-exit", "cam-a", "wrong-flow", "passage", 100, "\"access_id\":\"curral\"", "{\"direction\":\"out\",\"confidence\":0.9,\"detector_version\":\"mock\",\"track_id\":2}");
+        assertThat(stage("success", "close").body()).contains("\"observedCount\":1");
+        assertThat(stage("wrong-count", "close").body()).contains("\"observedCount\":0");
+        stage("wrong-flow", "close");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cv_operational_alert WHERE alert_type='wrong_direction'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cv_operational_alert WHERE alert_type='count_mismatch'", Integer.class)).isEqualTo(2);
+        var alerts=get("/api/v1/cv/fazendas/"+FARM_A+"/etapas/wrong-flow/alertas","report-test");
+        assertThat(alerts.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(alerts.body()).get(0).path("alertType").asText()).isEqualTo("wrong_direction");
+        assertThat(stage("success","start-exit").statusCode()).isEqualTo(409);
+    }
+
+    private HttpResponse<String> stage(String session, String action) throws Exception {
+        String body = "{\"session_id\":\"" + session + "\",\"access_id\":\"curral\",\"action\":\"" + action + "\"}";
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/cv/fazendas/" + FARM_A + "/etapas"))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer report-test")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private void ingest(String id, String camera, String session, String type, long offset,
                         String location, String data) throws Exception {
         assertThat(post(event(id, camera, session, type, offset, location, data),

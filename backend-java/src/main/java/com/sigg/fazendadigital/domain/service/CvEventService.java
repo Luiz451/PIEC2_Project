@@ -36,6 +36,19 @@ public class CvEventService {
                     event.has("area_id") ? event.path("area_id").asText() : null,
                     data.has("direction") ? data.path("direction").asText() : null,
                     data.has("count") ? data.path("count").asLong() : null);
+            if ("passage".equals(event.path("event_type").asText())) {
+                String direction = data.path("direction").asText();
+                String accessId = event.path("access_id").asText();
+                jdbc.update("""
+                        INSERT INTO cv_operational_alert(alert_id,stage_id,event_id,alert_type,severity,message)
+                        SELECT ?, s.stage_id, ?, 'wrong_direction', 'warning',
+                               'Fluxo contrário ao esperado: recebido ' || ? || ', esperado ' || s.expected_direction
+                        FROM cv_milking_stage s JOIN cv_camera c ON c.fazenda_id=s.fazenda_id
+                        WHERE c.source_id=? AND s.session_id=? AND s.access_id=? AND s.status='active'
+                          AND s.expected_direction<>?
+                        """, java.util.UUID.randomUUID(), eventId, direction, event.path("source_id").asText(),
+                        event.path("session_id").asText(), accessId, direction);
+            }
             return HttpStatus.CREATED;
         } catch (DuplicateKeyException duplicate) {
             String original = jdbc.queryForObject(
