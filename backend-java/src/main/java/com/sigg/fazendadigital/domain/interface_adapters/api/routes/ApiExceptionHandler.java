@@ -48,4 +48,16 @@ public class ApiExceptionHandler {
     private ResponseEntity<Map<String, String>> resposta(HttpStatus status, String mensagem) {
         return ResponseEntity.status(status).body(Map.of("mensagem", mensagem));
     }
+
+    @ExceptionHandler(org.springframework.security.authentication.BadCredentialsException.class)
+    public ResponseEntity> handleBadCredentials() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("mensagem", "E-mail ou senha inválidos."));
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.DisabledException.class)
+    public ResponseEntity> handleDisabledUser() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("mensagem", "Usuário inativo. Contate o administrador da fazenda."));
+    }
 }

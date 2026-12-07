@@ -25,3 +25,8 @@ spring:
     enabled: true
     baseline-on-migrate: true
     locations: classpath:db/migration
+api:
+  security:
+    token:
+      secret: ${JWT_SECRET:chave-secreta-fazenda-digital}
+      expiration-hours: 24
