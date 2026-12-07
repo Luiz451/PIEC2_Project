@@ -28,5 +28,5 @@ spring:
 api:
   security:
     token:
-      secret: ${JWT_SECRET:chave-secreta-fazenda-digital}
+      secret: ${JWT_SECRET:dev-only-fazenda-digital-jwt-secret-change-in-production}
       expiration-hours: 24

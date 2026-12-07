@@ -85,7 +85,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity> me(@AuthenticationPrincipal Usuario usuario) {
+    public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal Usuario usuario) {
         return ResponseEntity.ok(Map.of(
                 "id", usuario.getId(),
                 "fazendaId", usuario.getFazendaId(),
